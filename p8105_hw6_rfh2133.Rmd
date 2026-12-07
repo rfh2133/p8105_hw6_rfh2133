@@ -1,0 +1,25 @@
+---
+title: "P8105 Homework 6"
+author: "Rezwana Habib"
+date: "2026-12-07"
+output: github_document
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(broom)
+library(modelr)
+library(p8105.datasets)
+
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE
+)
+```
+
+# Problem 1
+
+# Problem 2
+
+# Problem 3
