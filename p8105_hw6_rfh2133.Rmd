@@ -70,6 +70,73 @@ baltimore_or
 For Baltimore, the adjusted odds ratio compares the odds of a homicide being solved for male victims with the odds for female victims, while holding victim age and race constant.
 The adjusted odds ratio for male victims compared with female victims is 0.426 (95% CI: 0.324, 0.558). Holding victim age and race constant, homicides with male victims have approximately 57% lower odds of being solved than homicides with female victims. Because the confidence interval does not include 1, this association is statistically significant.
 
+```{r city_models}
+city_results =
+  homicide_df |>
+  nest(data = -city_state) |>
+  mutate(
+    model = map(
+      data,
+      \(df) glm(
+        solved ~ victim_age + victim_sex + victim_race,
+        data = df,
+        family = binomial()
+      )
+    ),
+    results = map(
+      model,
+      \(fit) broom::tidy(
+        fit,
+        conf.int = TRUE,
+        exponentiate = TRUE
+      )
+    )
+  ) |>
+  select(city_state, results) |>
+  unnest(results) |>
+  filter(term == "victim_sexmale") |>
+  select(city_state, estimate, conf.low, conf.high)
+
+city_results
+```
+
+```{r city_or_plot, fig.height=10, fig.width=8}
+city_results |>
+  mutate(
+    city_state = fct_reorder(city_state, estimate)
+  ) |>
+  ggplot(
+    aes(
+      x = estimate,
+      y = city_state
+    )
+  ) +
+  geom_point() +
+  geom_errorbar(
+    aes(
+      xmin = conf.low,
+      xmax = conf.high
+    ),
+    orientation = "y",
+    width = 0.2
+  ) +
+  geom_vline(
+    xintercept = 1,
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "Adjusted Odds Ratios for Homicide Resolution",
+    x = "Adjusted Odds Ratio: Male vs Female Victims",
+    y = "City"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.y = element_text(size = 7),
+    plot.title = element_text(size = 12)
+  )
+```
+Across cities, most adjusted odds ratios are below 1, suggesting that homicides with male victims generally have lower odds of being solved than homicides with female victims after adjusting for victim age and race. However, the confidence intervals vary across cities, and many include 1, indicating substantial uncertainty in some city-specific estimates. Some cities also have relatively wide confidence intervals, reflecting less precise estimates.
+
 
 # Problem 2
 
