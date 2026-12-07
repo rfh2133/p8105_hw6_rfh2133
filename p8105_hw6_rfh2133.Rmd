@@ -216,3 +216,179 @@ The bootstrap distribution of the ratio of the tmin and prcp coefficients is cen
 
 
 # Problem 3
+
+download.file(
+  "https://p8105.com/data/birthweight.csv",
+  "data/birthweight.csv",
+  mode = "wb"
+)
+
+```{r birthweight_clean}
+birthweight_df =
+  read_csv("data/birthweight.csv", show_col_types = FALSE) |>
+  mutate(
+    babysex = factor(
+      babysex,
+      levels = c(1, 2),
+      labels = c("male", "female")
+    ),
+    frace = factor(frace),
+    mrace = factor(mrace),
+    malform = factor(
+      malform,
+      levels = c(0, 1),
+      labels = c("absent", "present")
+    )
+  )
+
+sum(is.na(birthweight_df))
+
+birthweight_df
+```
+
+There are no missing observations in this dataset, so no observations need to be removed before fitting the regression models. Variables representing categories, including baby sex, parental race, and malformation status, were converted from numeric codes to factors.
+```
+
+```{r proposed_model}
+birthweight_model =
+  lm(
+    bwt ~ bhead + blength + gaweeks + babysex +
+      smoken + delwt + mrace,
+    data = birthweight_df
+  )
+
+broom::tidy(birthweight_model)
+```
+
+I proposed a model using characteristics that are plausibly related to birthweight. Head circumference, birth length, and gestational age represent infant size and development, while baby sex, maternal delivery weight, maternal race, and smoking during pregnancy represent additional maternal and pregnancy-related factors that may be associated with birthweight.
+```
+
+```{r residual_plot}
+birthweight_df |>
+  modelr::add_predictions(birthweight_model) |>
+  modelr::add_residuals(birthweight_model) |>
+  ggplot(aes(x = pred, y = resid)) +
+  geom_point(alpha = 0.4) +
+  geom_hline(
+    yintercept = 0,
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "Residuals versus Fitted Values",
+    x = "Fitted Birthweight",
+    y = "Residual"
+  ) +
+  theme_minimal()
+```
+
+The residuals are generally distributed around zero across the range of fitted values. There is some variation in the spread of residuals, but the plot does not show a strong systematic pattern that would clearly indicate major model misspecification.
+```
+
+```{r cross_validation}
+set.seed(2026)
+
+cv_df =
+  crossv_mc(birthweight_df, 100) |>
+  mutate(
+    train = map(train, as_tibble),
+    test = map(test, as_tibble)
+  ) |>
+  mutate(
+    proposed_model = map(
+      train,
+      \(df) lm(
+        bwt ~ bhead + blength + gaweeks + babysex +
+          smoken + delwt + mrace,
+        data = df
+      )
+    ),
+    length_gest_model = map(
+      train,
+      \(df) lm(
+        bwt ~ blength + gaweeks,
+        data = df
+      )
+    ),
+    interaction_model = map(
+      train,
+      \(df) lm(
+        bwt ~ (bhead + blength + babysex)^3,
+        data = df
+      )
+    )
+  ) |>
+  mutate(
+    rmse_proposed = map2_dbl(
+      proposed_model,
+      test,
+      \(mod, df) rmse(mod, df)
+    ),
+    rmse_length_gest = map2_dbl(
+      length_gest_model,
+      test,
+      \(mod, df) rmse(mod, df)
+    ),
+    rmse_interaction = map2_dbl(
+      interaction_model,
+      test,
+      \(mod, df) rmse(mod, df)
+    )
+  )
+
+cv_results =
+  cv_df |>
+  select(
+    rmse_proposed,
+    rmse_length_gest,
+    rmse_interaction
+  ) |>
+  pivot_longer(
+    everything(),
+    names_to = "model",
+    values_to = "rmse"
+  ) |>
+  mutate(
+    model = recode(
+      model,
+      rmse_proposed = "Proposed Model",
+      rmse_length_gest = "Length + Gestational Age",
+      rmse_interaction = "Head + Length + Sex Interactions"
+    )
+  )
+
+cv_results
+```
+
+```{r cv_plot}
+cv_results |>
+  ggplot(aes(x = model, y = rmse)) +
+  geom_violin() +
+  geom_boxplot(
+    width = 0.15,
+    outlier.shape = NA
+  ) +
+  labs(
+    title = "Cross-Validated Prediction Error by Model",
+    x = "Model",
+    y = "RMSE"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(
+      angle = 20,
+      hjust = 1
+    )
+  )
+```
+
+```{r cv_summary}
+cv_results |>
+  group_by(model) |>
+  summarize(
+    mean_rmse = mean(rmse),
+    sd_rmse = sd(rmse)
+  ) |>
+  arrange(mean_rmse)
+```
+
+The proposed model had the lowest cross-validated prediction error, with a mean RMSE of approximately 276 grams. The model containing head circumference, birth length, baby sex, and their interactions performed somewhat worse, with a mean RMSE of approximately 291 grams, while the model using only birth length and gestational age had the highest mean RMSE at approximately 336 grams. Based on these results, the proposed model provides the best predictive performance of the three models considered.
