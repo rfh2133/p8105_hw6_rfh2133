@@ -19,6 +19,57 @@ knitr::opts_chunk$set(
 ```
 
 # Problem 1
+```{r homicide_clean}
+homicide_df =
+  read_csv("data/homicide-data.csv", show_col_types = FALSE) |>
+  mutate(
+    city_state = str_c(city, state, sep = ", "),
+    solved = if_else(disposition == "Closed by arrest", 1, 0),
+    victim_race = str_to_lower(victim_race),
+    victim_sex = str_to_lower(victim_sex),
+    victim_age = as.numeric(victim_age)
+  ) |>
+  filter(
+    !city_state %in% c(
+      "Dallas, TX",
+      "Phoenix, AZ",
+      "Kansas City, MO",
+      "Tulsa, AL"
+    ),
+    victim_race %in% c("white", "black")
+  ) |>
+  mutate(
+    victim_race = factor(victim_race),
+    victim_sex = factor(victim_sex, levels = c("female", "male"))
+  )
+
+homicide_df
+```
+```{r baltimore_model}
+baltimore_fit =
+  homicide_df |>
+  filter(city_state == "Baltimore, MD") |>
+  glm(
+    solved ~ victim_age + victim_sex + victim_race,
+    data = _,
+    family = binomial()
+  )
+
+baltimore_or =
+  baltimore_fit |>
+  broom::tidy(
+    conf.int = TRUE,
+    exponentiate = TRUE
+  ) |>
+  filter(term == "victim_sexmale") |>
+  select(term, estimate, conf.low, conf.high)
+
+baltimore_or
+```
+
+For Baltimore, the adjusted odds ratio compares the odds of a homicide being solved for male victims with the odds for female victims, while holding victim age and race constant.
+The adjusted odds ratio for male victims compared with female victims is 0.426 (95% CI: 0.324, 0.558). Holding victim age and race constant, homicides with male victims have approximately 57% lower odds of being solved than homicides with female victims. Because the confidence interval does not include 1, this association is statistically significant.
+
 
 # Problem 2
 
